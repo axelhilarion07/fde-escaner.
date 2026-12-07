@@ -1,0 +1,102 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FDE - Escáner de entradas</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      padding: 20px;
+      background: #111;
+      color: white;
+    }
+    h1 { color: white; }
+    #lector {
+      max-width: 500px;
+      margin: 20px auto;
+    }
+    button {
+      padding: 15px 25px;
+      font-size: 17px;
+      border: 0;
+      border-radius: 8px;
+      background: #16a34a;
+      color: white;
+      cursor: pointer;
+    }
+    #mensaje {
+      margin-top: 20px;
+      font-size: 17px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>FDE - Control de micro</h1>
+  <p>Escaneá el código QR de la entrada.</p>
+
+  <button id="iniciar">ACTIVAR CÁMARA</button>
+  <div id="lector"></div>
+  <div id="mensaje">Esperando para iniciar...</div>
+
+  <script>
+    let escaner;
+    let procesando = false;
+
+    document.getElementById("iniciar").addEventListener("click", async () => {
+      if (escaner) return;
+
+      document.getElementById("mensaje").textContent =
+        "Solicitando acceso a la cámara...";
+
+      escaner = new Html5Qrcode("lector");
+
+      try {
+        await escaner.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 250, height: 250 } },
+          async (codigo) => {
+            if (procesando) return;
+            procesando = true;
+
+            document.getElementById("mensaje").textContent =
+              "QR leído. Enviando para validar...";
+
+            try {
+              await escaner.stop();
+            } catch (e) {}
+
+            if (window.opener) {
+              window.opener.postMessage({
+                tipo: "FDE_QR_ESCANEADO",
+                token: codigo
+              }, "*");
+
+              document.getElementById("mensaje").textContent =
+                "QR enviado. Revisá el resultado en la otra pestaña.";
+            } else {
+              document.getElementById("mensaje").textContent =
+                "No se encontró la ventana principal del sistema.";
+            }
+          }
+        );
+
+        document.getElementById("mensaje").textContent =
+          "Cámara activada. Apuntá al código QR.";
+
+        document.getElementById("iniciar").style.display = "none";
+
+      } catch (error) {
+        document.getElementById("mensaje").textContent =
+          "No se pudo activar la cámara: " + error;
+        escaner = null;
+      }
+    });
+  </script>
+
+</body>
+</html>
