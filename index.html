@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FDE - Escáner de entradas</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
+
   <style>
     body {
       font-family: Arial, sans-serif;
@@ -14,11 +15,14 @@
       background: #111;
       color: white;
     }
+
     h1 { color: white; }
+
     #lector {
       max-width: 500px;
       margin: 20px auto;
     }
+
     button {
       padding: 15px 25px;
       font-size: 17px;
@@ -28,12 +32,14 @@
       color: white;
       cursor: pointer;
     }
+
     #mensaje {
       margin-top: 20px;
       font-size: 17px;
     }
   </style>
 </head>
+
 <body>
 
   <h1>FDE - Control de micro</h1>
@@ -44,58 +50,84 @@
   <div id="mensaje">Esperando para iniciar...</div>
 
   <script>
-    let escaner;
+    let escaner = null;
     let procesando = false;
 
-    document.getElementById("iniciar").addEventListener("click", async () => {
+    const mensaje = document.getElementById("mensaje");
+    const boton = document.getElementById("iniciar");
+
+    boton.addEventListener("click", async () => {
+
       if (escaner) return;
 
-      document.getElementById("mensaje").textContent =
-        "Solicitando acceso a la cámara...";
+      mensaje.textContent = "Activando cámara...";
 
       escaner = new Html5Qrcode("lector");
 
       try {
+
         await escaner.start(
           { facingMode: "environment" },
-          { fps: 10, qrbox: { width: 250, height: 250 } },
-          async (codigo) => {
-            if (procesando) return;
-            procesando = true;
+          {
+            fps: 15,
+            qrbox: { width: 280, height: 280 },
+            aspectRatio: 1
+          },
 
-            document.getElementById("mensaje").textContent =
-              "QR leído. Enviando para validar...";
+          async (codigo) => {
+
+            if (procesando) return;
+
+            const token = codigo.trim();
+
+            // Verificar que el contenido tenga formato de token FDE.
+            if (!/^[a-f0-9]{32}$/i.test(token)) {
+              mensaje.textContent = "Código detectado, pero no tiene formato válido.";
+              return;
+            }
+
+            procesando = true;
+            mensaje.textContent = "QR detectado. Enviando para validar...";
 
             try {
               await escaner.stop();
-            } catch (e) {}
+            } catch (error) {}
 
-            if (window.opener) {
+            if (window.opener && !window.opener.closed) {
+
               window.opener.postMessage({
                 tipo: "FDE_QR_ESCANEADO",
-                token: codigo
-              }, "*");
+                token: token
+              }, "https://script.google.com");
 
-              document.getElementById("mensaje").textContent =
-                "QR enviado. Revisá el resultado en la otra pestaña.";
+              mensaje.textContent =
+                "QR enviado. Revisá la aplicación FDE.";
+
             } else {
-              document.getElementById("mensaje").textContent =
-                "No se encontró la ventana principal del sistema.";
+
+              mensaje.textContent =
+                "No se encontró la ventana principal. Volvé a abrir el escáner desde FDE.";
+
             }
+          },
+
+          () => {
+            // No mostrar errores por cada fotograma sin QR.
           }
         );
 
-        document.getElementById("mensaje").textContent =
-          "Cámara activada. Apuntá al código QR.";
-
-        document.getElementById("iniciar").style.display = "none";
+        mensaje.textContent = "Cámara activada. Apuntá al QR.";
+        boton.style.display = "none";
 
       } catch (error) {
-        document.getElementById("mensaje").textContent =
-          "No se pudo activar la cámara: " + error;
+
+        mensaje.textContent = "Error al activar cámara: " + error;
         escaner = null;
+
       }
+
     });
+
   </script>
 
 </body>
