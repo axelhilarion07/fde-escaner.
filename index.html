@@ -1,22 +1,54 @@
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FDE - Escáner de entradas</title>
-  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
   <style>
-    body { font-family: Arial, sans-serif; text-align: center; padding: 20px; background: #111; color: white; }
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      padding: 20px;
+      background: #111;
+      color: white;
+    }
+
     h1 { color: white; }
-    #lector { max-width: 500px; margin: 20px auto; }
-    button { padding: 15px 25px; font-size: 17px; border: 0; border-radius: 8px; background: #16a34a; color: white; cursor: pointer; }
-    #mensaje { margin-top: 20px; font-size: 17px; line-height: 1.4; }
+
+    #lector {
+      width: 100%;
+      max-width: 500px;
+      margin: 20px auto;
+    }
+
+    button {
+      padding: 15px 25px;
+      font-size: 17px;
+      border: 0;
+      border-radius: 8px;
+      background: #16a34a;
+      color: white;
+      cursor: pointer;
+    }
+
+    #mensaje {
+      margin-top: 20px;
+      font-size: 17px;
+      line-height: 1.5;
+    }
   </style>
 </head>
+
 <body>
   <h1>FDE - Control de micro</h1>
   <p>Escaneá el código QR de la entrada.</p>
+
   <button id="iniciar">ACTIVAR CÁMARA</button>
+
   <div id="lector"></div>
   <div id="mensaje">Esperando para iniciar...</div>
 
@@ -31,53 +63,76 @@
       if (escaner) return;
 
       if (!window.opener || window.opener.closed) {
-        mensaje.textContent = 'No se encontró la aplicación FDE. Cerrá esta pestaña y abrí el escáner desde el botón de FDE.';
+        mensaje.textContent =
+          'No se encontró la aplicación FDE. Abrí el escáner desde la aplicación principal.';
         return;
       }
 
       mensaje.textContent = 'Activando cámara...';
-      escaner = new Html5Qrcode('lector');
+
+      escaner = new Html5Qrcode('lector', {
+        formatsToSupport: [
+          Html5QrcodeSupportedFormats.QR_CODE
+        ]
+      });
+
+      const configuracion = {
+        fps: 10,
+        qrbox: function(ancho, alto) {
+          const lado = Math.floor(Math.min(ancho, alto) * 0.85);
+          return { width: lado, height: lado };
+        }
+      };
 
       try {
         await escaner.start(
           { facingMode: 'environment' },
-          { fps: 12, qrbox: { width: 280, height: 280 }, aspectRatio: 1 },
+          configuracion,
+
           async function(codigo) {
             if (procesando) return;
 
             const token = String(codigo || '').trim();
+
             if (!/^[a-f0-9]{32}$/i.test(token)) {
-              mensaje.textContent = 'Se detectó un QR, pero no corresponde al formato de una entrada FDE.';
+              mensaje.textContent =
+                'QR detectado, pero no corresponde a una entrada FDE.';
               return;
             }
 
             procesando = true;
-            mensaje.textContent = 'QR detectado. Enviando a FDE para validar...';
+            mensaje.textContent = 'QR leído. Enviando para validar...';
 
-            try { await escaner.stop(); } catch (e) {}
+            try {
+              await escaner.stop();
+            } catch (error) {}
 
             if (window.opener && !window.opener.closed) {
-              // El receptor valida event.origin. El comodín evita que el navegador descarte
-              // el mensaje si Apps Script sirve la página desde un subdominio distinto.
               window.opener.postMessage({
                 tipo: 'FDE_QR_ESCANEADO',
                 token: token
               }, '*');
 
-              mensaje.textContent = 'QR enviado. Mirá la pestaña de la aplicación FDE para ver el resultado.';
+              mensaje.textContent =
+                'QR enviado. Revisá el resultado en la aplicación FDE.';
             } else {
-              mensaje.textContent = 'Se leyó el QR, pero se perdió la conexión con FDE. Cerrá esta pestaña y volvé a abrir el escáner desde FDE.';
+              mensaje.textContent =
+                'Se perdió la conexión con la aplicación FDE.';
             }
           },
-          function() {
-            // Se ignoran los fotogramas donde todavía no se detectó un QR.
+
+          function(error) {
+            // No se muestra cada error de lectura de fotogramas.
           }
         );
 
-        mensaje.textContent = 'Cámara activada. Apuntá al QR completo.';
+        mensaje.textContent =
+          'Cámara activada. Centrá el QR completo dentro del recuadro.';
+
         boton.style.display = 'none';
+
       } catch (error) {
-        mensaje.textContent = 'No se pudo activar la cámara: ' + error;
+        mensaje.textContent = 'Error al activar la cámara: ' + error;
         escaner = null;
       }
     });
